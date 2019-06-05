@@ -1,4 +1,3 @@
-PISCES Walkthrough
 ---
 Authors: Lukas Vlahos, Pasquale Laise, Andrea Califano
 
