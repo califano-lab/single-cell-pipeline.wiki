@@ -4,7 +4,6 @@ Authors: Lukas Vlahos, Pasquale Laise, Andrea Califano
 Correspondence: Pasquale Laise (pl2959@cumc.columbia.edu) and Andrea Califano (ac2248@cumc.columbia.edu)
 
 ---
-
 ### Introduction
 
 The pipeline for Protein Activity Inference in Single Cells (PISCES) is a regulatory-network-based methdology for the analysis of single cell gene expression profiles.
@@ -13,7 +12,7 @@ PISCES transforms highly variable and noisy single cell gene expression profiles
 
 Briefly, the ARACNe  algorithm is  one of the most widely used methods for inferring transcriptional interactions from gene expression data. The VIPER algorithm uses the expression of the ARACNe-inferred regulatory targets of a given protein, such as the targets of a transcription factor (TF), as an accurate reporter of its activity. Typically, PISCES  can accurately assess the activity of up to 6000 regulatory proteins  from single cell gene expression profiles,  significantly increasing the ability to analyze the biological function and relevance of gene products whose mRNAs are undetectable in individual cells (e.g. dropout effect).
 
-As currently designed, this pipeline requires a moderate level of comptuer science know-how. Access to cluster architecture is also advised, as computing networks on a single-core is very time consuming.
+As currently designed, this pipeline requires a moderate level of computer science know-how. Access to cluster architecture is also advised, as computing networks on a single-core is  time consuming.
 
 ### Setup
 
@@ -63,7 +62,7 @@ colnames(raw.mat) <- barcodes[,1]
 rownames(raw.mat) <- genes[,1]
 ```
 
-Additionally, we recommend saving intermediate data at each step, since many of these steps will take a decent amount of time with an average sized single cell data set. These saving steps are not including in this walkthrough, but can be achieved with the saveRDS function in R.
+We recommend saving intermediate data at each step, since many of these steps will take a considerable amount of time with an average sized single cell data set. These saving steps are not including in this walkthrough, but can be achieved with the saveRDS function in R.
 
 ### PreProcessing
 
@@ -73,7 +72,7 @@ First, we perform some cursory QC on the data to check the distribution of read 
 QCPlots(raw.mat)
 ```
 
-This QC analysis should inform subsequent filtration steps. By default, we remove any genes with no coutns, as well as any samples that have too few (< 1000) or too many (> 100000) UMIs. These thresholds can be adjusted using the arguments of the QCTransform function. Once the data is filtered, we will apply a CPM normalization, then generate a gene expression signature using a double rank transformation.
+By default, we remove any genes with no coutns, as well as any samples that have too few (< 1000) or too many (> 100000) UMIs. These thresholds can be adjusted using the arguments of the QCTransform function. Once the data is filtered, we will apply a CPM normalization, then generate a gene expression signature
 
 ```{r}
 filt.mat <- QCTransform(raw.mat)
@@ -81,7 +80,7 @@ cpm.mat <- CPMTransform(filt.mat)
 rank.mat <- RankTransform(cpm.mat)
 ```
 
-By default gene expression signature is generated using a "double rank" approach, which uses the median gene expression of the data set as an internal reference for normalization.
+By default gene expression signature is generated using a "double rank" approach, which uses the median gene expression of the data set as an internal reference to compute a gene expression signature on a cell by cell basis.
 
 ### R1 Network Generation
 
@@ -89,17 +88,16 @@ By default gene expression signature is generated using a "double rank" approach
 
 For a detailed tutorial on how to use ARACNe-AP, consult the tutorial here: https://github.com/califano-lab/ARACNe-AP/blob/master/README.md
 
-In this first round of network generation, the entire data set is used to make a general network. If the dataset is very homogeneous (ie one cell type), then this network will be a good representation of the underlying regulatory structure of the data. If instead the data are heterogeneous an contain multiple subtypes, this network will not be represntative of true biology, but will still be useful for an initial round of clustering. 
+By default PISCES generates a single ARACNe network from all the cells in the data set.
+This is a default approach that assumes no cells types are known in the data set. If the data set contains multiple cell types and these cell types are known and annotated in the data set (e.g. are experimentally defined  by FACs), you can generate cell-type specific networks. However, we recommend to proceed through the unsupervised approach even if cell types are known ( e.g. experimentally defined), as the unsupervised analysis can either confirm the experimental design and,  potentially, generate novel biological findings. 
 
-This is a default approach that assumes your data has no experimental (ie FACS sorted) labels. If cell types are experimentally defines, you can skip directly to generating cell-type specific networks, which would normally be performed in the **R2 Network Generation** step. However, we recommend that even if your data have experimentally defined labels, you still proceed through the analysis in an unbiased manner, as this approach is more likely to generate novel biological findings. 
-
-The data must first be saved in a foramt that is compatible with the Java based ARACNe-AP implementation included in this pipeline:
+The data must first be saved in a format that is compatible with the Java based ARACNe-AP implementation included in this pipeline:
 
 ```{r eval = FALSE}
 ARACNeTable(cpm.mat, 'tutorial/pbmc-cpm.tsv')
 ```
 
-ARACNe should be run once for each regulator set (TF, COTF, and Signaling proteins), and the reuslting .tsv files should be merged. These regulator files can be found in the */Modules/ARACNe/* directory for both mouse and human data. Once these .tsv's are generated, they should be merged, then combined with the original data to generate a regulon object that can be used to infer protein activity with the VIPER algorithm:
+ARACNe should be run for each regulator set (TFs, COTFs, and Signaling Proteins). The files containing the lists of the cnadiate master regulator proteins can be found in the */Modules/ARACNe/* directory for both mouse and human data. Once these .tsv's are generated, they should be merged, then combined with the original data to generate a regulon object that can be used to infer protein activity with the VIPER algorithm:
 
 ```{r eval = FALSE}
 RegProcess('tutorial/pbmc_r1-net-final.tsv', cpm.mat, out.dir = 'tutorial/', out.name = 'pbmc_r1-net-')
@@ -107,16 +105,18 @@ RegProcess('tutorial/pbmc_r1-net-final.tsv', cpm.mat, out.dir = 'tutorial/', out
 
 ### R1 Clustering
 
-With the network created, we will infer protein activity:
+Once the ARACNe network has been generated, we  can infer protein activity as following:
 
 ```{r eval = FALSE}
 r1.net <- readRDS('tutorial/pbmc_r1-net-pruned.rds')
 r1.pAct <- viper(rank.mat, r1.net, method = 'none')
 ```
 
-Optionally, at this step, you can combine the results of the single-cell analysis with those from metaVIPER using the GTEx interactomes. Any regulons not included in the single-cell network will be filled in with data contained in the GTEx interactomes. We suggest loading all the GTEx networks (included in the *GTEx-Nets* directory), but the following exmaple uses only three networks for brevity. Since the GTEx networks utilize Entrez IDs, some gene name conversion will also be necessary.
+Optionally, at this step, you can combine the results of the single-cell analysis with those from metaVIPER using precomputed GTEx interactomes. 
+The rationale here is to further improve the protein activity inference by applying the metaVIPER algorithm. Indeed, metaVPER will make use of GTEX networks to compute the protein activity for the proteins whose regulon (the set of regulatory target genes downstream to a given protein) is not inferred from single cell gene expression profiles.
+We suggest loading all the GTEx networks (included in the *GTEx-Nets* directory), but the following exmaple uses only three networks for brevity. Since the GTEx networks utilize Entrez IDs, some gene name conversion will also be necessary.
 
-**NOTE:** As stated, this is an optional (though recommended) step that can be skipped for purposes of this tutorial. Additionally, using all of the avaialble networks is very memory intensive, and will likely require cluster-architecture due to the RAM requirements. Finally, this step is not relevant for murine data, as we do not have a large bank of pre-computed, tissue specific networks for mouse.
+**NOTE:** As stated, this is an optional (though recommended) step that can be skipped for purposes of this tutorial. Additionally, using all of the avaialble networks is very computationally intensive, and will likely require a cluster-architecture due to the RAM requirements. GTEx networks can be applied only to human samples, this step is not relevant for murine data.
 
 ```{r eval = FALSE}
 rank.mat.entrez <- Ensemble2Entrez(rank.mat)
@@ -128,7 +128,7 @@ r1.gtex <- Entrez2Ensemble(r1.gtex)
 r1.pAct <- ViperMerge(r1.pAct, r1.gtex)
 ```
 
-With the first round of protein activity inferred, clustering analysis can be performed on the protein activity-based distance metrix using PAM. This pipeline uses *viperSimilarity* as a distance metric and the *PAM* algorithm for clustering, but other methods such as K-Means or louvain can be substituted:
+Once  protein activty has been computed, clustering analysis can be performed by the  PAM algorithm. This pipeline uses *viperSimilarity* as a distance metric and the *PAM* algorithm for clustering, but other methods such as K-Means or louvain can be applied:
 
 ```{r, fig.align = 'center'}
 r1.viperDist <- as.dist(viperSimilarity(r1.pAct))
@@ -139,11 +139,13 @@ ggplot(plot.dat, aes(x = k, y = Silhouette.Scores)) + geom_point() + geom_line()
   ggtitle('R1 Clustering Silhouette Scores')
 ```
 
-This will generate a set of clusterings for values of *k* between 2 and 5, then generate a vector of average silhouette scores that indicate cluster quality. If you would like the code to automatically save a plot of the silhouette scores, usign the optional *plotPath* argument with the *SilScoreEval* function. For this example, the optimal clustering occured with *k=3*, but you should analyze your data and choose the clustering with the highest average silhouette score. A silhouette score of 0.25 or above is generalyl considered robust [4, 5].
+This will generate a set of clusters for values of *k* between 2 and 5, then generate a vector of average silhouette scores that indicates cluster quality. It is possible to automatically save a plot of the silhouette scores, usign the optional *plotPath* argument with the *SilScoreEval* function. For the test set used in this tutorial, the optimal number of  clusters is *k=3*. The optimal number of clusters can be defined for each data set looking at the silhouette score. A silhouette score of 0.25 or above is generalyl considered robust [4, 5].
 
-This clustering will now be used to split the data into into matrices for cluster-specific network generation. The goal here is to isolate broad cell-types and more accurately infer their regulatory architecture using ARACNe. Note that the goal is NOT to capture different ststes of the same cell type, which will share significant portions of their regulatory architecture.
 
-Additionally, at this step we will generate metaCells within each cluster. To do this, PISCES identifies the nearest neighbors based on the *viperSimilarity* distance function as a method of inferring more robust local expression profiles. This in turn will allow for more accurate network inference with ARACNe. All of these steps can be accomplished with the following command (if you are interested in running these steps seperately in your analysis, there are also stand alone commands for each):
+
+Additionally, in order to improve the quality of the newtorks  by increasing the number of ARACNe regulons, PISCES transforms single cell gene expression profiles into metacell profiles. 
+The PISCES meta-cell inference algorithm aims at overcoming the sparse nature of single cell data due to dropouts (inefficient mRNA capture). PISCES accomplishes this step by integrating the expression profiles of cluster of cells (KNN) with similar  protein activty profiles.  After metacell inference, a minimum of two-hundred randomly sampled metacells from each cell type are used to generate cell type specific networks.
+All of these steps can be accomplished with the following command (if you are interested in running these steps seperately in your analysis, there are also stand alone commands for each):
 
 ```{r eval = FALSE}
 r1.clustMats <- MakeCMfA(filt.mat, r1.viperDist, clustering = r1.clusts$k3, out.dir = 'tutorial', out.name = 'pbmc-r1-clusts')
@@ -151,9 +153,10 @@ r1.clustMats <- MakeCMfA(filt.mat, r1.viperDist, clustering = r1.clusts$k3, out.
 
 ### R2 Network Generation
 
-**NOTE:** As in the **R1 Network Generation** step, we have again included the ARACNe networks generated in this step within the tutorial. Once again, we encourage you to read and understand this section, but you can skip to the **R2 Clustering** section to continue with the analysis.
+**NOTE:** NOTE: As in the **R1 Network Generation** step, we have  included the ARACNe networks generated in this step within the tutorial. 
 
-The procedure for this step is the same as in **R1 Network Generation**, but must be repeated for each cluster generated in the **R1 Clustering** step. Once you have generated the network .tsv files, they can be processed into VIPER compatible interactome objects in the same manner as before (as before, you don't need to run this step, and the .tsv's listed below are not included in this tutorial; the final networks can be directly imported):
+
+The procedure for this step is the same as in **R1 Network Generation**, but must be repeated for each cluster generated in the **R1 Clustering** step. 
 
 ```{r eval = FALSE}
 c1.net <- RegProcess('tutorial/r2-nets/pbmc-r2-c1_finalNet.tsv', r1.clustMats[[1]], 
@@ -166,7 +169,8 @@ c3.net <- RegProcess('tutorial/r2-nets/pbmc-r2-c3_finalNet.tsv', r1.clustMats[[3
 
 ### R2 Clustering
 
-With new, more granular networks, we will follow the same steps as in the **R1 Clustering** section. First, PISCES comptues a protein activity signature using the more accurate networks generated in the previous step. Optionally, you can again combine these results with those from the GTEx networks. 
+
+Cell types-specific  networks  are  then used to infer protein activity  as in the **R1 Clustering** section. Optionally, you can again combine these results with those from the GTEx networks. 
 
 ```{r eval = FALSE}
 # load in networks
@@ -177,7 +181,7 @@ c3.net <- readRDS('tutorial/r2-nets/pbmc-r2-c3_pruned.rds')
 r2.pAct <- viper(rank.mat, list('c1' = c1.net, 'c2' = c2.net, 'c3' = c3.net), method = 'none')
 ```
 
-Then, we will use this more accurate protein activity inference to generate a new clustering scheme:
+A new clustering analysis is performed based on protein activty inferred from cell type specific networks
 
 ```{r, fig.align = 'center'}
 # generate clusterings
@@ -188,23 +192,24 @@ plot.dat <- data.frame('k' = 2:15, 'Silhouette.Scores' = r2.clustSil)
 ggplot(plot.dat, aes(x = k, y = Silhouette.Scores)) + geom_point() + geom_line() +
   ggtitle('R2 Clustering Silhouette Scores')
 ```
+In the final step, PISCES  computes a protein acitivity signature of each cluster of cells. In the test set used in this tutorial *k=2* is the optimal clustering, based on silhouette analysi. As stated previously, the the optimal number of clusters  should  defined for each data set data. As a pre-processing step, we convert from ENSG to gene names for ease of interpretation:
 
-With a robust clustering scheme generated, we can now identify the master regulators of these clusters. For this data, we select *k=2* as the optimal clustering based on silhouette score. As stated previously, you should identify the optimal clustering for your own data, and incorporate biological insights as well as cluster quality metrics. As a pre-processing step, we now convert from ENSG to gene names for ease of interpretation:
 
 ```{r}
 r2.pAct <- Ensemble2GeneName(r2.pAct)
 r2Clust.mrs <- GetMRs(r2.pAct, clustering = r2.clusts$k2$clustering, method = 'Stouffer', numMRs = 50, bottom = FALSE, weights = r2.clusts$k2$silinfo$widths[,3])
 ```
 
-### Visualization Methods
+### Visualization Schemes
 
-The best visualization method for data with this many dimensions is a heatmap. In particular, a heatmap of the cluster specific master regulators will show how the most significant proteins in the clustering differ between clusters. As a warning, if you're using RStudio, make sure that the R graphic window size is large enough to display the plot:
+We reccomend to visualize the  the differentially activated proteins in each cluster through a heatmap. Indeed, a heatmap can provide a easy visualization of the  differential activty of cluster specific master regulators across all the cells:
 
 ```{r, fig.height = 8, fig.width = 6, fig.align = 'center'}
 ClusterHeatmap(r2.pAct[ MR_UnWrap(r2Clust.mrs) , ], clust = r2.clusts$k2$clustering, plotTitle = 'R2 Clustering: k = 2')
 ```
 
-While 2D visualization does not present as much information as a heatmap showing all proteins, it is a more inuitive format in which to present data, particularly for traditional biologists. UMAP is used to perform a dimensionality reduction, using the master regulators as features to highlight the most important biological signal:
+In addition to the heatmap, a uniform manifold approximation and projection (UMAP) can be used  to perform a dimensionality reduction and visualization.
+By default, PISCES generate a UMAP using the most representative proteins of each cells. The most representative proteins are defined as the "union" of top active proteins selected on cell by cell basis.
 
 ```{r, fig.align = 'center'}
 dat.umap <- cbcMR_UMAP(r2.pAct)
@@ -213,16 +218,17 @@ ClusterUMAP(r2.clusts$k2$clustering, dat.umap, 'R2 Clustering: k = 2')
 
 ### Iterative Clustering
 
-Many single-cell data sets will contain a wide variety of populations that are not equidistant. For instance, it will be much easier to separate epithelial cells and T-Cells then it will be to seperate CD4 and CD8 populations of T-Cells. To handle this challenge, we provide an iterative clustering protocal, that will analyze clusters separate from the rest of the data to look for more granular populations.
+In many cases, the first PAM clustering analysis identifies only large clusters of cells which, in turns, can be constitute by subclusters of biological relevance.  
+To identify these subcluster if cells we implemented the "IterPAM" function. This functon will perform an iterative clustering analysis untill the silhouette score is higher of given treshold. By default  the treshold on the sihouette score is 0.25, based on the interpretation of  REFs... 
 
-The parameters for this function will need to change based on your specific data. If your data has many subpopultions, more iterations may be necessary. If you'd like to allow less robust clusters, the silhouette threshold can be lowered. Different distance functions can also be used, though we recommend the method below if you plan to use protein activity data:
+We reccommen to set the parameters of this function according to your data set. If your data has many subpopulations, more iterations may be necessary. If you'd like to allow less robust clusters, the silhouette threshold can be lowered. Different distance functions can also be used, though we recommend the method below if you plan to use protein activity data:
 
 ```{r}
 dist.func <- function(x) { as.dist(viperSimilarity(x)) }
 r2.iClust <- IterPAM(r2.pAct, dist.func)
 ```
 
-We can visualize this clustering in a similar way to the **R2 Clustering**, but with a more detailed annotation that highlights the iterative clustering procedure:
+We can visualize the clusters as in  **R2 Clustering**, but with a more detailed annotation about the iterative clustering procedure (annotation of the subclusters):
 
 ```{r, fig.height = 8, fig.width = 6, fig.align = 'center'}
 iClust.mrs <- GetMRs(r2.pAct, clustering = r2.iClust$clustering[,5], method = 'Stouffer', numMRs = 50, bottom = FALSE)
@@ -242,7 +248,10 @@ ClusterUMAP(r2.iClust$clustering[,5], dat.umap, 'R2 IterClust: i = 5')
 
 ### Superimposing Markers
 
-The clusters generated by this pipeline are totally unbiased by any canonical markers of cell type. However, superimposing such markers on the clusters generated using protein activity can offer insight as to the classificaiton of cell types, and inform your conclusions or future analysis. Below, we have generated plots of the activity of several canonical markers typically used to separate PBMC's in gene expression space:
+The clusters generated by this pipeline are  totally unsupervised. However, the user can  superimpose a set of specific markers for clustering analysis. 
+These clusters will provide specific information about the activity of these markers across all the cells.
+ 
+ will be informative Below, we have generated plots of the activity of several canonical markers typically used to separate PBMC's in gene expression space:
 
 ```{r, fig.height = 7, fig.width = 15, fig.align = 'center'}
 clust <- r2.iClust$clustering[,2]
@@ -279,6 +288,7 @@ FCGR3A <- ggplot(plot.dat, aes(UMAP1, UMAP2)) + geom_point(aes(colour = FCGR3A))
 marker.plot <- ggarrange(clusters, CCR7, CD8A, MS4A1, PPBP, MS4A7, IL7R, CD14, FCER1A, FCGR3A, ncol = 5, nrow = 2)
 print(annotate_figure(marker.plot, top = text_grob('R2 Iterclust (i = 2) w/ Canonical PBMC Markers', size = 24)))
 ```
+
 
 ### References
 
