@@ -1,7 +1,9 @@
 ---
 Authors: Lukas Vlahos, Pasquale Laise, Andrea Califano
 
-Correspondence: Pasquale Laise (pl2959@cumc.columbia.edu) and Andrea Califano (ac2248@cumc.columbia.edu)
+Correspondence: Pasquale Laise and Andrea Califano
+
+Contacts: lv2395@cumc.columbia.edu, pl2959@cumc.columbia.edu, ac2248@cumc.columbia.edu.
 
 ---
 ### Introduction
